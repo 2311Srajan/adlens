@@ -1,0 +1,71 @@
+<header>
+  <h1>AdLens</h1>
+  <p>Find YouTube channels for an ad placement. Ranks channels on recent engagement, reach and upload consistency, using the YouTube Data API v3.</p>
+</header>
+
+<form class="search" (ngSubmit)="analyze()">
+  <label>Topic or audience
+    <input name="q" [(ngModel)]="query" placeholder="e.g. budget smartphone review" required>
+  </label>
+  <label>YouTube Data API key
+    <input name="k" type="password" [(ngModel)]="apiKey" placeholder="Leave empty to see sample data" autocomplete="off">
+  </label>
+  <button type="submit" [disabled]="loading()">{{ loading() ? 'Analysing…' : 'Analyse' }}</button>
+</form>
+<p class="hint">Your key stays in this page's memory and is sent only to googleapis.com. One analysis uses about 125 quota units.</p>
+
+@if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+@if (isSample()) { <p class="sample">Showing invented sample channels. Add an API key for real data.</p> }
+
+@if (reports().length) {
+  <section>
+    <div class="bar">
+      <label>Sort by
+        <select [ngModel]="sortKey()" (ngModelChange)="sortKey.set($event)" name="sort">
+          <option value="score">Placement score</option>
+          <option value="engagementRate">Engagement rate</option>
+          <option value="avgViews">Average views</option>
+          <option value="uploadsPer30Days">Uploads per 30 days</option>
+        </select>
+      </label>
+      <button type="button" (click)="exportCsv()">Export CSV</button>
+    </div>
+    <table>
+      <thead><tr>
+        <th>Compare</th><th>Channel</th><th>Subscribers</th><th>Avg views (recent)</th>
+        <th>Engagement</th><th>Uploads / 30 days</th><th>Score</th><th>Notes</th>
+      </tr></thead>
+      <tbody>
+        @for (r of sorted(); track r.channel.id) {
+          <tr>
+            <td><input type="checkbox" [checked]="selected().has(r.channel.id)" (change)="toggle(r.channel.id)"
+              [disabled]="!selected().has(r.channel.id) && selected().size >= 3" [attr.aria-label]="'Compare ' + r.channel.title"></td>
+            <td>{{ r.channel.title }}</td>
+            <td>{{ r.channel.subscribers === null ? 'Hidden' : (r.channel.subscribers | number) }}</td>
+            <td>{{ r.avgViews | number:'1.0-0' }}</td>
+            <td>{{ r.engagementRate | percent:'1.1-2' }}</td>
+            <td>{{ r.uploadsPer30Days | number:'1.0-1' }}</td>
+            <td><strong>{{ r.score }}</strong></td>
+            <td class="notes">{{ r.notes.join(', ') }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </section>
+}
+
+@if (compared().length >= 2) {
+  <section class="compare">
+    <h2>Side by side</h2>
+    @for (metric of [['score','Score'],['engagementRate','Engagement'],['avgViews','Avg views'],['uploadsPer30Days','Uploads / 30 days']]; track metric[0]) {
+      <h3>{{ metric[1] }}</h3>
+      @for (r of compared(); track r.channel.id) {
+        <div class="row"><span>{{ r.channel.title }}</span>
+          <div class="track"><div class="fill" [style.width.%]="($any(r)[metric[0]] / maxOf($any(metric[0]))) * 100"></div></div>
+        </div>
+      }
+    }
+  </section>
+}
+
+<footer>Score = 50% engagement + 30% views per subscriber + 20% upload consistency. A rule of thumb for shortlisting, not a Google metric.</footer>
